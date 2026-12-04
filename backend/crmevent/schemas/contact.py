@@ -8,7 +8,7 @@ class ContactBase(BaseModel):
     company_id: int | None = Field(default=None, gt=0)
 
 class ContactCreate(ContactBase):
-    pass
+    owner_id: int | None = Field(default=None, gt=0)
 
 class ContactUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -26,6 +26,7 @@ class ContactCompanyRead(BaseModel):
 
 class ContactRead(ContactBase):
     id: int
+    owner_id: int | None = None
     company: ContactCompanyRead | None = None
 
     class Config:

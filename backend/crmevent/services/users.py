@@ -18,12 +18,13 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-def create_user(db: Session, data: UsersCreate, role: str = "commercial", is_active: bool = True):
+def create_user(db: Session, data: UsersCreate, role: str = "commercial", is_active: bool = True, manager_id: int | None = None):
     user = Users(
         email=data.email,
         password_hash=hash_password(data.password),
         is_active=int(is_active),
         role=role,
+        manager_id=manager_id,
     )
     db.add(user)
     db.commit()
@@ -34,7 +35,8 @@ def create_user(db: Session, data: UsersCreate, role: str = "commercial", is_act
 def create_user_by_admin(db: Session, data: UserAdminCreate):
     if db.query(Users).filter(Users.email == data.email).first():
         raise HTTPException(status_code=409, detail="Cette adresse email est déjà utilisée")
-    return create_user(db, data, data.role.value, data.is_active)
+    validate_manager(db, data.manager_id, data.role.value)
+    return create_user(db, data, data.role.value, data.is_active, data.manager_id)
 
 
 def update_user_by_admin(db: Session, user_id: int, data: UserAdminUpdate, current_user: Users):
@@ -43,6 +45,17 @@ def update_user_by_admin(db: Session, user_id: int, data: UserAdminUpdate, curre
         raise HTTPException(status_code=404, detail="Utilisateur introuvable")
 
     payload = data.model_dump(exclude_unset=True)
+    if ("role" in payload and payload["role"] is None) or ("is_active" in payload and payload["is_active"] is None):
+        raise HTTPException(422, "Le rôle et l'état du compte sont obligatoires")
+    next_role = payload.get("role", user.role)
+    next_role = getattr(next_role, "value", next_role)
+    manager_id = payload.get("manager_id", user.manager_id)
+    if next_role != "commercial" and "manager_id" not in payload:
+        manager_id = None
+    validate_manager(db, manager_id, next_role, user.id)
+    if user.role == "manager" and (next_role != "manager" or payload.get("is_active") is False):
+        if db.query(Users.id).filter(Users.manager_id == user.id).first():
+            raise HTTPException(409, "Réaffectez les membres de son équipe avant de modifier ce manager")
     if user.id == current_user.id and payload.get("is_active") is False:
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas désactiver votre propre compte")
     if user.id == current_user.id and payload.get("role") not in {None, "admin"}:
@@ -52,6 +65,7 @@ def update_user_by_admin(db: Session, user_id: int, data: UserAdminUpdate, curre
         user.role = payload["role"].value
     if "is_active" in payload:
         user.is_active = int(payload["is_active"])
+    user.manager_id = manager_id
 
     db.commit()
     db.refresh(user)
@@ -100,3 +114,30 @@ def reset_forgotten_password(db: Session, token: str, new_password: str):
         )
     user.password_hash = hash_password(new_password)
     db.commit()
+
+
+def validate_manager(db, manager_id, role, user_id=None):
+    if manager_id is None:
+        return
+
+    if role != "commercial" or manager_id == user_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Seul un commercial peut être rattaché à un autre manager",
+        )
+
+    manager = (
+        db.query(Users)
+        .filter(
+            Users.id == manager_id,
+            Users.role == "manager",
+            Users.is_active == 1,
+        )
+        .first()
+    )
+
+    if manager is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Le responsable doit être un manager actif",
+        )

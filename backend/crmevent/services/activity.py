@@ -1,3 +1,4 @@
+from crmevent.core.ownership import scoped_query
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from crmevent.models.activity import Activity
@@ -20,17 +21,17 @@ def create_activity(db: Session, data: ActivityCreate):
     return activity
 
 def get_activities(db: Session):
-    return db.query(Activity).all()
+    return scoped_query(db, Activity).all()
 
 def get_activities_by_opportunity(db: Session, opportunity_id: int):
-    return db.query(Activity).filter(Activity.opportunity_id == opportunity_id).order_by(Activity.created_at.desc()).all()
+    return scoped_query(db, Activity).filter(Activity.opportunity_id == opportunity_id).order_by(Activity.created_at.desc()).all()
 
 
 def get_activity(db: Session, activity_id: int):
-    return db.query(Activity).filter(Activity.id == activity_id).first()
+    return scoped_query(db, Activity).filter(Activity.id == activity_id).first()
 
 def update_activity(db: Session, activity_id: int, data: ActivityUpdate):
-    activity = db.query(Activity).filter(Activity.id == activity_id).first()
+    activity = scoped_query(db, Activity).filter(Activity.id == activity_id).first()
 
     if not activity:
         raise HTTPException(
@@ -98,7 +99,7 @@ def update_activity_status(
     status: ActivityStatus,
     scheduled_at: datetime | None = None,
 ):
-    activity = db.query(Activity).filter(Activity.id == activity_id).first()
+    activity = scoped_query(db, Activity).filter(Activity.id == activity_id).first()
 
     if not activity:
         raise HTTPException(status_code=404, detail=f"Activity {activity_id} not found")

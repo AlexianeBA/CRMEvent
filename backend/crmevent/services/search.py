@@ -1,3 +1,4 @@
+from crmevent.core.ownership import scoped_query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -15,7 +16,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     results: list[GlobalSearchItem] = []
 
     companies = (
-        db.query(Company)
+        scoped_query(db, Company)
         .filter(or_(Company.name.ilike(pattern), Company.city.ilike(pattern), Company.email.ilike(pattern)))
         .order_by(Company.name.asc())
         .limit(limit)
@@ -33,7 +34,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     )
 
     contacts = (
-        db.query(Contact)
+        scoped_query(db, Contact)
         .filter(
             or_(
                 Contact.first_name.ilike(pattern),
@@ -58,7 +59,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     )
 
     opportunities = (
-        db.query(Opportunity)
+        scoped_query(db, Opportunity)
         .filter(Opportunity.title.ilike(pattern))
         .order_by(Opportunity.id.desc())
         .limit(limit)
@@ -76,7 +77,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     )
 
     events = (
-        db.query(Event)
+        scoped_query(db, Event)
         .filter(or_(Event.title.ilike(pattern), Event.number.ilike(pattern), Event.location.ilike(pattern)))
         .order_by(Event.id.desc())
         .limit(limit)
@@ -94,7 +95,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     )
 
     quotes = (
-        db.query(Quote)
+        scoped_query(db, Quote)
         .filter(or_(Quote.number.ilike(pattern), Quote.title.ilike(pattern)))
         .order_by(Quote.id.desc())
         .limit(limit)
@@ -112,7 +113,7 @@ def global_search(db: Session, query: str, limit: int = 5) -> list[GlobalSearchI
     )
 
     invoices = (
-        db.query(Invoice)
+        scoped_query(db, Invoice)
         .filter(or_(Invoice.number.ilike(pattern), Invoice.title.ilike(pattern)))
         .order_by(Invoice.id.desc())
         .limit(limit)

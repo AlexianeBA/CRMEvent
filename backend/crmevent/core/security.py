@@ -9,6 +9,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from crmevent.db.base import get_db
 from crmevent.models.users import Users
+from crmevent.core.ownership import bind_user
 
 
 
@@ -81,7 +82,7 @@ def get_current_user(
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Inactive user")
 
-    return user
+    return bind_user(db, user)
 
 
 def require_roles(*allowed_roles: str):

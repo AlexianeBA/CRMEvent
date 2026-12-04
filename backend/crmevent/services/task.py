@@ -1,3 +1,5 @@
+from crmevent.core.ownership import validate_assignment
+from crmevent.core.ownership import scoped_query
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -37,11 +39,11 @@ def _validate_relations(db: Session, opportunity_id: int | None, event_id: int |
     opportunity = None
     event = None
     if opportunity_id is not None:
-        opportunity = db.query(Opportunity).filter(Opportunity.id == opportunity_id).first()
+        opportunity = scoped_query(db, Opportunity).filter(Opportunity.id == opportunity_id).first()
         if not opportunity:
             raise HTTPException(status_code=404, detail="Opportunité introuvable")
     if event_id is not None:
-        event = db.query(Event).filter(Event.id == event_id).first()
+        event = scoped_query(db, Event).filter(Event.id == event_id).first()
         if not event:
             raise HTTPException(status_code=404, detail="Événement introuvable")
     if opportunity and event and event.opportunity_id != opportunity.id:
@@ -74,6 +76,7 @@ def _archive_task_notifications(db: Session, task_id: int, user_id: int, notific
 
 
 def create_task(db: Session, data: TaskCreate, current_user: Users):
+    validate_assignment(db, data.assigned_user_id)
     _get_active_user(db, data.assigned_user_id)
     _validate_relations(db, data.opportunity_id, data.event_id)
     task = Task(**data.model_dump(mode="python"), status="todo", created_by_id=current_user.id)
@@ -85,7 +88,7 @@ def create_task(db: Session, data: TaskCreate, current_user: Users):
 
 
 def get_tasks(db: Session, current_user: Users, assigned_user_id: int | None = None, status: str | None = None):
-    query = db.query(Task)
+    query = scoped_query(db, Task)
     if current_user.role not in {"admin", "manager"}:
         query = query.filter(Task.assigned_user_id == current_user.id)
     elif assigned_user_id is not None:
@@ -96,10 +99,10 @@ def get_tasks(db: Session, current_user: Users, assigned_user_id: int | None = N
 
 
 def get_task(db: Session, task_id: int, current_user: Users):
-    task = db.query(Task).filter(Task.id == task_id).first()
+    task = scoped_query(db, Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Tâche introuvable")
-    allowed = current_user.role in {"admin", "manager"} or current_user.id in {task.assigned_user_id, task.created_by_id}
+    allowed = current_user.role in {"admin", "manager"} or current_user.id == task.assigned_user_id
     if not allowed:
         raise HTTPException(status_code=404, detail="Tâche introuvable")
     return task
@@ -116,6 +119,7 @@ def update_task(db: Session, task_id: int, data: TaskUpdate, current_user: Users
 
     previous_assignee = task.assigned_user_id
     if "assigned_user_id" in payload:
+        validate_assignment(db, payload["assigned_user_id"])
         _get_active_user(db, payload["assigned_user_id"])
     if "due_at" in payload:
         due_at = payload["due_at"]

@@ -1,3 +1,4 @@
+from crmevent.core.ownership import scoped_query
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -40,7 +41,7 @@ def record_history(db: Session, user, action: str, entity_type: str, entity_id: 
 
 
 def get_history(db: Session, limit: int = 100, **filters):
-    query = db.query(HistoryEntry)
+    query = scoped_query(db, HistoryEntry)
     for field, value in filters.items():
         if value is not None:
             query = query.filter(getattr(HistoryEntry, field) == value)

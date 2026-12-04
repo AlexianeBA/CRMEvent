@@ -13,6 +13,7 @@ class CompanyBase(BaseModel):
     vat_number: str | None = Field(default=None, max_length=30)
 
 class CompanyCreate(CompanyBase):
+    owner_id: int | None = Field(default=None, gt=0)
     contact_ids: list[int] = Field(default_factory=list)
 
 class CompanyUpdate(BaseModel):
@@ -29,6 +30,7 @@ class CompanyUpdate(BaseModel):
 
 class CompanyRead(CompanyBase):
     id: int
+    owner_id: int | None = None
     contacts: list["ContactRead"] = Field(default_factory=list)
     created_at: str = Field(..., min_length=1, max_length=255)
     updated_at: str = Field(..., min_length=1, max_length=255)

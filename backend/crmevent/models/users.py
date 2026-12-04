@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Column, Integer, String, ForeignKey
 from sqlalchemy.orm import relationship
 from crmevent.db.base import Base
 
@@ -35,5 +35,6 @@ class Users(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    manager_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     assigned_tasks = relationship("Task", foreign_keys="Task.assigned_user_id", back_populates="assigned_user", cascade="all, delete-orphan")
     created_tasks = relationship("Task", foreign_keys="Task.created_by_id", back_populates="created_by", cascade="all, delete-orphan")

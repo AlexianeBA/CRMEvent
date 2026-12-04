@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from crmevent.db.base import get_db
-from crmevent.schemas.quote import QuoteCreate, QuoteRead, QuoteStatus, QuoteUpdate
+from crmevent.schemas.quote import QuoteAcceptanceRead, QuoteCreate, QuoteRead, QuoteStatus, QuoteUpdate
 from crmevent.services import quote as service
 from crmevent.core.security import get_current_user, require_roles
 from crmevent.services.history import record_history, status_label
@@ -38,7 +38,7 @@ def create(data: QuoteCreate, db: Session = Depends(get_db), current_user = Depe
                    opportunity_id=quote.opportunity_id, event_id=quote.event_id, quote_id=quote.id)
     return quote
 
-@router.post("/{quote_id}/accept")
+@router.post("/{quote_id}/accept", response_model=QuoteAcceptanceRead)
 def accept_quote(quote_id: int, db: Session = Depends(get_db), current_user=Depends(require_roles("admin", "manager", "commercial")),):
     quote, invoice = service.accept_quote(db, quote_id)
     context = dict(company_id=quote.company_id, opportunity_id=quote.opportunity_id,

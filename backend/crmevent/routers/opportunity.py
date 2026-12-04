@@ -25,6 +25,7 @@ def list_all(
     commercial_id: int | None = Query(default=None),
     sort_by: str = Query(default="created_at", pattern="^(title|amount|status|created_at|updated_at)$"),
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    current_user=Depends(get_current_user),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100)
 ):
@@ -36,13 +37,14 @@ def list_all(
         commercial_id=commercial_id,
         sort_by=sort_by,
         sort_order=sort_order,
+        current_user=current_user,
         skip=skip,
         limit=limit
     )
 
 @router.get("/{opportunity_id}", response_model=OpportunityRead)
-def get(opportunity_id: int, db: Session = Depends(get_db)):
-    opportunity = service.get_opportunity(db, opportunity_id)
+def get(opportunity_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    opportunity = service.get_opportunity(db, opportunity_id, current_user)
     if not opportunity:
         raise HTTPException(status_code=404, detail="Not found")
     return opportunity

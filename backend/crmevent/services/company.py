@@ -1,3 +1,5 @@
+from crmevent.core.ownership import require_write, initial_owner
+from crmevent.core.ownership import scoped_query
 from sqlalchemy.orm import Session
 from crmevent.models.company import Company
 from crmevent.models.contact import Contact
@@ -12,7 +14,7 @@ def create_company(db: Session, data: CompanyCreate):
 
     if contact_ids:
         contacts = (
-            db.query(Contact)
+            scoped_query(db, Contact)
             .filter(Contact.id.in_(contact_ids))
             .all()
         )
@@ -45,9 +47,11 @@ def create_company(db: Session, data: CompanyCreate):
         "updated_at": now,
     })
 
-    company = Company(**payload)
+    company = Company(**initial_owner(db, payload))
 
     # SQLAlchemy renseignera contacts.company_id
+    for contact in contacts:
+        require_write(db, contact)
     company.contacts = contacts
 
     db.add(company)
@@ -57,7 +61,7 @@ def create_company(db: Session, data: CompanyCreate):
     return company
 
 def get_companies(db: Session, skip: int = 0, limit: int = 10, q: str | None = None):
-    query = db.query(Company)
+    query = scoped_query(db, Company)
     
     if q:
         query = query.filter(Company.name.ilike(f"%{q}%"))
@@ -65,12 +69,13 @@ def get_companies(db: Session, skip: int = 0, limit: int = 10, q: str | None = N
     return query.offset(skip).limit(limit).all()
 
 def get_company(db: Session, company_id: int):
-    return db.query(Company).filter(Company.id == company_id).first()
+    return scoped_query(db, Company).filter(Company.id == company_id).first()
 
 def update_company(db: Session, company_id: int, data: CompanyUpdate):
-    company = db.query(Company).filter(Company.id == company_id).first()
+    company = scoped_query(db, Company).filter(Company.id == company_id).first()
     if not company:
         return None
+    require_write(db, company)
     
     contact_ids = data.contact_ids
 
@@ -87,13 +92,15 @@ def update_company(db: Session, company_id: int, data: CompanyUpdate):
         setattr(company, key, value)
 
     if contact_ids is not None:
+        for contact in company.contacts:
+            require_write(db, contact)
         unique_contact_ids = set(contact_ids)
 
         contacts = []
 
         if unique_contact_ids:
             contacts = (
-                db.query(Contact)
+                scoped_query(db, Contact)
                 .filter(
                     Contact.id.in_(unique_contact_ids)
                 )
@@ -117,6 +124,8 @@ def update_company(db: Session, company_id: int, data: CompanyUpdate):
                         f"{sorted(missing_contact_ids)}"
                     ),
                 )
+        for contact in contacts:
+            require_write(db, contact)
         company.contacts = contacts
 
     db.commit()
@@ -124,9 +133,10 @@ def update_company(db: Session, company_id: int, data: CompanyUpdate):
     return company
 
 def delete_company(db: Session, company_id: int):
-    company = db.query(Company).filter(Company.id == company_id).first()
+    company = scoped_query(db, Company).filter(Company.id == company_id).first()
     if not company:
         return False
+    require_write(db, company)
 
     dependencies = []
     if company.opportunities:
@@ -143,7 +153,11 @@ def delete_company(db: Session, company_id: int):
             detail="Suppression impossible : l'entreprise est utilisée par " + ", ".join(dependencies),
         )
 
+    visible_ids = [contact.id for contact in company.contacts]
+    if db.query(Contact.id).filter(Contact.company_id == company.id, Contact.id.notin_(visible_ids)).first():
+        raise HTTPException(409, "L'entreprise possède des contacts hors de votre périmètre")
     for contact in company.contacts:
+        require_write(db, contact)
         contact.company_id = None
     
     db.delete(company)

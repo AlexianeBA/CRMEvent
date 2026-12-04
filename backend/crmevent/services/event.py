@@ -1,3 +1,5 @@
+from crmevent.core.ownership import validate_assignment
+from crmevent.core.ownership import scoped_query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
@@ -20,6 +22,7 @@ IMMUTABLE_AFTER_SCHEDULED = {
 }
 
 def create_event(db: Session, data: EventCreate):
+    validate_assignment(db, data.assigned_user_id)
     if not get_company(db, data.company_id):
         raise HTTPException(status_code=404, detail=f"Company {data.company_id} not found")
 
@@ -52,7 +55,7 @@ def create_event(db: Session, data: EventCreate):
     return event
 
 def get_event(db: Session, event_id: int):
-    return db.query(Event).filter(Event.id == event_id).first()
+    return scoped_query(db, Event).filter(Event.id == event_id).first()
 
 
 def get_events(
@@ -62,7 +65,7 @@ def get_events(
     assigned_user_id: int | None = None,
     q: str | None = None,
 ):
-    query = db.query(Event)
+    query = scoped_query(db, Event)
 
     if company_id is not None:
         query = query.filter(Event.company_id == company_id)
@@ -99,6 +102,7 @@ def update_event(db: Session, event: Event, data: EventUpdate):
     opportunity_id = payload.get("opportunity_id", event.opportunity_id)
     contact_id = payload.get("contact_id", event.contact_id)
     assigned_user_id = payload.get("assigned_user_id", event.assigned_user_id)
+    validate_assignment(db, assigned_user_id)
 
     if not get_company(db, company_id):
         raise HTTPException(status_code=404, detail=f"Company {company_id} not found")
@@ -129,7 +133,7 @@ def update_event(db: Session, event: Event, data: EventUpdate):
     return event
 
 def update_event_status(db: Session, event_id: int, new_status: str):
-    event = db.query(Event).filter(Event.id == event_id).first()
+    event = scoped_query(db, Event).filter(Event.id == event_id).first()
     if not event:
         raise HTTPException(status_code=404, detail=f"Event {event_id} not found")
     

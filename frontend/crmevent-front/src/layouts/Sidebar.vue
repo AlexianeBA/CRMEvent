@@ -1,24 +1,22 @@
 <template>
-
-<div class="sidebar">
-
+  <div class="sidebar">
     <h2>CRM</h2>
 
-    <RouterLink to="/dashboard">Tableau de bord</RouterLink>
+    <RouterLink v-if="auth.user?.role !== 'comptable'" to="/dashboard">Tableau de bord</RouterLink>
 
     <RouterLink to="/companies">Entreprises</RouterLink>
 
-    <RouterLink to="/contacts">Contacts</RouterLink>
+    <RouterLink v-if="auth.user?.role !== 'comptable'" to="/contacts">Contacts</RouterLink>
 
-    <RouterLink to="/opportunities">Opportunités</RouterLink>
+    <RouterLink v-if="auth.user?.role !== 'comptable'" to="/opportunities">Opportunités</RouterLink>
 
-    <RouterLink to="/events">Evènements</RouterLink>
+    <RouterLink v-if="auth.user?.role !== 'comptable'" to="/events">Evènements</RouterLink>
 
     <RouterLink to="/quotes">Devis</RouterLink>
 
     <RouterLink to="/invoices">Factures</RouterLink>
 
-    <RouterLink to="/tasks">Tâches</RouterLink>
+    <RouterLink v-if="auth.user?.role !== 'comptable'" to="/tasks">Tâches</RouterLink>
 
     <RouterLink v-if="auth.isAdmin" to="/admin/users">Administration</RouterLink>
 
@@ -29,59 +27,50 @@
         Déconnexion
       </v-btn>
     </div>
-
-</div>
-
+  </div>
 </template>
 
 <script setup>
-import { useAuthStore } from "@/stores/auth"
+import { useAuthStore } from '@/stores/auth'
 
-defineOptions({ name: "AppSidebar" })
+defineOptions({ name: 'AppSidebar' })
 
 const auth = useAuthStore()
 const roleLabels = {
-  admin: "Administrateur",
-  manager: "Manager",
-  commercial: "Commercial",
-  comptable: "Comptable",
+  admin: 'Administrateur',
+  manager: 'Manager',
+  commercial: 'Commercial',
+  comptable: 'Comptable',
 }
 </script>
 
 <style scoped>
+.sidebar {
+  width: 240px;
 
-.sidebar{
+  background: white;
 
-width:240px;
+  padding: 30px;
 
-background:white;
+  display: flex;
 
-padding:30px;
+  flex-direction: column;
 
-display:flex;
+  gap: 20px;
 
-flex-direction:column;
-
-gap:20px;
-
-border-right:1px solid #ececec;
-
+  border-right: 1px solid #ececec;
 }
 
-a{
+a {
+  text-decoration: none;
 
-text-decoration:none;
-
-color:#444;
-
+  color: #444;
 }
 
-.router-link-active{
+.router-link-active {
+  color: #5b4df8;
 
-color:#5b4df8;
-
-font-weight:bold;
-
+  font-weight: bold;
 }
 
 .account {
@@ -97,5 +86,4 @@ font-weight:bold;
 .account small {
   color: #6b7280;
 }
-
 </style>

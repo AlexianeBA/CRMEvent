@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from decimal import Decimal
 from typing import Optional
 import enum
+from crmevent.schemas.invoice import InvoiceRead
 
 
 class QuoteStatus(str, enum.Enum):
@@ -95,3 +96,7 @@ class QuoteRead(QuoteBase):
 
     class Config:
         from_attributes = True
+
+class QuoteAcceptanceRead(BaseModel):
+    quote: QuoteRead
+    invoice: InvoiceRead

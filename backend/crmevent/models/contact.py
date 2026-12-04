@@ -11,6 +11,7 @@ class Contact(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     phone_number = Column(String, nullable=True)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     company = relationship("Company", back_populates="contacts")
     opportunities = relationship("Opportunity", back_populates="contact")

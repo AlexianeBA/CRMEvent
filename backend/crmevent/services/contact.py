@@ -1,3 +1,5 @@
+from crmevent.core.ownership import require_write, initial_owner
+from crmevent.core.ownership import scoped_query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from crmevent.models.contact import Contact
@@ -10,13 +12,13 @@ def _ensure_company_exists(db: Session, company_id: int | None):
     if company_id is None:
         return
 
-    company = db.query(Company).filter(Company.id == company_id).first()
+    company = scoped_query(db, Company).filter(Company.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail=f"Entreprise {company_id} introuvable")
 
 
 def _ensure_email_available(db: Session, email: str, contact_id: int | None = None):
-    query = db.query(Contact).filter(Contact.email == email)
+    query = db.query(Contact.id).filter(Contact.email == email)
     if contact_id is not None:
         query = query.filter(Contact.id != contact_id)
     if query.first():
@@ -25,14 +27,14 @@ def _ensure_email_available(db: Session, email: str, contact_id: int | None = No
 def create_contact(db: Session, data: ContactCreate):
     _ensure_company_exists(db, data.company_id)
     _ensure_email_available(db, data.email)
-    contact = Contact(**data.model_dump())
+    contact = Contact(**initial_owner(db, data.model_dump()))
     db.add(contact)
     db.commit()
     db.refresh(contact)
     return contact
 
 def get_contacts(db: Session, skip: int = 0, limit: int = 100, company_id: int = None, q: str = None):
-    query = db.query(Contact)
+    query = scoped_query(db, Contact)
 
     if company_id is not None:
         query = query.filter(Contact.company_id == company_id)
@@ -51,7 +53,7 @@ def get_contacts(db: Session, skip: int = 0, limit: int = 100, company_id: int =
     return query.offset(skip).limit(limit).all()
 
 def get_contact(db: Session, contact_id: int):
-    return db.query(Contact).filter(Contact.id == contact_id).first()
+    return scoped_query(db, Contact).filter(Contact.id == contact_id).first()
 
 def update_contact(db: Session, contact_id: int, data: ContactUpdate):
     
@@ -59,6 +61,7 @@ def update_contact(db: Session, contact_id: int, data: ContactUpdate):
 
     if not contact:
         return None
+    require_write(db, contact)
 
     payload = data.model_dump(exclude_unset=True)
     if "company_id" in payload:
@@ -81,6 +84,7 @@ def delete_contact(db: Session, contact_id: int):
 
     if not contact:
         return False
+    require_write(db, contact)
 
     dependencies = []
     if contact.opportunities:

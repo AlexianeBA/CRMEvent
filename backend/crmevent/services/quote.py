@@ -1,3 +1,5 @@
+from crmevent.core.ownership import validate_assignment
+from crmevent.core.ownership import scoped_query
 from decimal import Decimal
 from sqlalchemy.orm import Session
 from crmevent.models.quote import Quote, QuoteLine
@@ -21,7 +23,7 @@ ALLOWED_SORT = {
 }
 
 def accept_quote(db: Session, quote_id: int):
-    quote = db.query(Quote).filter(Quote.id == quote_id).first()
+    quote = scoped_query(db, Quote).filter(Quote.id == quote_id).first()
     if not quote:
         raise HTTPException(status_code=404, detail="Quote not found")
 
@@ -45,6 +47,7 @@ def _line_total(lines):
     ), Decimal("0.00"))
 
 def create_quote(db: Session, data: QuoteCreate):
+    validate_assignment(db, data.assigned_user_id)
     if not get_company(db, data.company_id):
         raise HTTPException(status_code=404, detail=f"Company {data.company_id} not found")
 
@@ -75,10 +78,10 @@ def create_quote(db: Session, data: QuoteCreate):
     return quote
 
 def get_quote(db: Session, quote_id: int):
-    return db.query(Quote).filter(Quote.id == quote_id).first()
+    return scoped_query(db, Quote).filter(Quote.id == quote_id).first()
 
 def get_quotes(db: Session, company_id: int | None = None, opportunity_id: int | None = None, assigned_user_id: int | None = None, event_id: int | None = None, q: str | None = None, sort_order: str = "desc", sort_by: str | None = None):
-    query = db.query(Quote)
+    query = scoped_query(db, Quote)
 
     if company_id is not None:
         query = query.filter(Quote.company_id == company_id)
@@ -134,7 +137,7 @@ def update_quote(db: Session, quote: Quote, data):
     return quote
 
 def update_quote_status(db: Session, quote_id: int, status: QuoteStatus):
-    quote = db.query(Quote).filter(Quote.id == quote_id).first()
+    quote = scoped_query(db, Quote).filter(Quote.id == quote_id).first()
     if not quote:
         raise HTTPException(status_code=404, detail=f"Quote {quote_id} not found")
 

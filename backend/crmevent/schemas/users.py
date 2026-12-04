@@ -20,6 +20,7 @@ class UsersRead(UsersBase):
     id: int
     is_active: int
     role: UserRole
+    manager_id: int | None = None
 
     class Config:
         from_attributes = True
@@ -28,11 +29,13 @@ class UsersRead(UsersBase):
 class UserAdminCreate(UsersCreate):
     role: UserRole = UserRole.commercial
     is_active: bool = True
+    manager_id: int | None = Field(default=None, gt=0)
 
 
 class UserAdminUpdate(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
+    manager_id: int | None = Field(default=None, gt=0)
 
 
 class UserPasswordReset(BaseModel):

@@ -5,7 +5,7 @@
         <v-btn icon="mdi-eye-outline" variant="text" size="small" @click="viewContact(item)" />
 
         <v-btn
-          v-if="auth.canManageCrm"
+          v-if="auth.canManageCrm && item.can_edit"
           icon="mdi-pencil-outline"
           variant="text"
           size="small"
@@ -13,7 +13,7 @@
         />
 
         <v-btn
-          v-if="auth.canDeleteCrm"
+          v-if="auth.canDeleteCrm && item.can_edit"
           icon="mdi-delete-outline"
           variant="text"
           size="small"

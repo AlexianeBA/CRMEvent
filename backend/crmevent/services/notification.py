@@ -1,3 +1,5 @@
+from crmevent.core.ownership import visibility_rule
+from crmevent.core.ownership import scoped_query
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -77,6 +79,8 @@ def _deliver_notification_email(db: Session, notification: Notification):
     user = db.query(Users).filter(Users.id == notification.user_id, Users.is_active == 1).first()
     if not user:
         return
+    if not db.query(Notification.id).filter(Notification.id == notification.id, visibility_rule(Notification, user)).first():
+        return
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     target = f"{frontend_url}{notification.target_url}" if notification.target_url else frontend_url
     try:
@@ -94,14 +98,14 @@ def _deliver_notification_email(db: Session, notification: Notification):
 
 
 def get_notifications(db: Session, user_id: int, is_read: bool | None = None, skip: int = 0, limit: int = 50):
-    query = db.query(Notification).filter(Notification.user_id == user_id, Notification.archived_at.is_(None))
+    query = scoped_query(db, Notification).filter(Notification.user_id == user_id, Notification.archived_at.is_(None))
     if is_read is not None:
         query = query.filter(Notification.is_read.is_(is_read))
     return query.order_by(Notification.created_at.desc()).offset(skip).limit(limit).all()
 
 
 def get_notification(db: Session, notification_id: int, user_id: int):
-    notification = db.query(Notification).filter(
+    notification = scoped_query(db, Notification).filter(
         Notification.id == notification_id,
         Notification.user_id == user_id,
         Notification.archived_at.is_(None),
@@ -138,7 +142,7 @@ def archive_notification(db: Session, notification_id: int, user_id: int):
 
 
 def mark_all_notifications_as_read(db: Session, user_id: int) -> int:
-    count = db.query(Notification).filter(
+    count = scoped_query(db, Notification).filter(
         Notification.user_id == user_id,
         Notification.is_read.is_(False),
         Notification.archived_at.is_(None),
@@ -148,7 +152,7 @@ def mark_all_notifications_as_read(db: Session, user_id: int) -> int:
 
 
 def count_unread_notifications(db: Session, user_id: int):
-    count = db.query(Notification).filter(
+    count = scoped_query(db, Notification).filter(
         Notification.user_id == user_id,
         Notification.is_read.is_(False),
         Notification.archived_at.is_(None),
@@ -157,7 +161,7 @@ def count_unread_notifications(db: Session, user_id: int):
 
 
 def count_notifications_by_type(db: Session, user_id: int):
-    counts = db.query(Notification.type, func.count(Notification.id)).filter(
+    counts = scoped_query(db, Notification).with_entities(Notification.type, func.count(Notification.id)).filter(
         Notification.user_id == user_id,
         Notification.archived_at.is_(None),
     ).group_by(Notification.type).all()
@@ -166,7 +170,7 @@ def count_notifications_by_type(db: Session, user_id: int):
 
 def _create_event_notifications(db: Session, user_id: int, now: datetime):
     limit = now + timedelta(hours=EVENT_REMINDER_HOURS)
-    for event in db.query(Event).filter(Event.assigned_user_id == user_id, Event.status == "scheduled").all():
+    for event in scoped_query(db, Event).filter(Event.assigned_user_id == user_id, Event.status == "scheduled").all():
         event_date = _as_utc(event.date)
         if event_date and now.date() <= event_date.date() <= limit.date():
             create_notification(db, NotificationCreate(
@@ -179,12 +183,12 @@ def _create_event_notifications(db: Session, user_id: int, now: datetime):
 
 def _create_opportunity_notifications(db: Session, user_id: int, now: datetime):
     threshold = now - timedelta(days=OPPORTUNITY_INACTIVE_DAYS)
-    opportunities = db.query(Opportunity).filter(
+    opportunities = scoped_query(db, Opportunity).filter(
         Opportunity.commercial_id == user_id,
         Opportunity.status.notin_(("closed_won", "closed_lost")),
     ).all()
     for opportunity in opportunities:
-        latest_activity = db.query(Activity).filter(Activity.opportunity_id == opportunity.id).order_by(Activity.updated_at.desc()).first()
+        latest_activity = scoped_query(db, Activity).filter(Activity.opportunity_id == opportunity.id).order_by(Activity.updated_at.desc()).first()
         last_update = _as_utc(latest_activity.updated_at if latest_activity else opportunity.updated_at)
         if last_update and last_update <= threshold:
             marker = last_update.strftime("%Y%m%d%H%M%S")
@@ -198,8 +202,8 @@ def _create_opportunity_notifications(db: Session, user_id: int, now: datetime):
 
 def _create_quote_notifications(db: Session, user_id: int, now: datetime):
     threshold = now - timedelta(days=QUOTE_UNANSWERED_DAYS)
-    for quote in db.query(Quote).filter(Quote.assigned_user_id == user_id, Quote.status == "sent").all():
-        history = db.query(HistoryEntry).filter(
+    for quote in scoped_query(db, Quote).filter(Quote.assigned_user_id == user_id, Quote.status == "sent").all():
+        history = scoped_query(db, HistoryEntry).filter(
             HistoryEntry.quote_id == quote.id,
             HistoryEntry.action == "status_changed",
         ).order_by(HistoryEntry.created_at.desc()).first()
@@ -214,7 +218,7 @@ def _create_quote_notifications(db: Session, user_id: int, now: datetime):
 
 
 def _create_invoice_notifications(db: Session, user_id: int, now: datetime):
-    invoices = db.query(Invoice).filter(
+    invoices = scoped_query(db, Invoice).filter(
         Invoice.assigned_user_id == user_id,
         Invoice.status.in_(("sent", "overdue")),
     ).all()
@@ -243,7 +247,7 @@ def _create_invoice_notifications(db: Session, user_id: int, now: datetime):
 
 def _create_task_notifications(db: Session, user_id: int, now: datetime):
     limit = now + timedelta(hours=TASK_DUE_WARNING_HOURS)
-    tasks = db.query(Task).filter(
+    tasks = scoped_query(db, Task).filter(
         Task.assigned_user_id == user_id,
         Task.status.in_(("todo", "in_progress")),
     ).all()

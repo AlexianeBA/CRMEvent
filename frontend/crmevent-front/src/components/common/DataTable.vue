@@ -24,6 +24,7 @@
               <span v-else>{{ column.label }}</span>
             </th>
 
+            <th v-if="list.meta.can_assign">Propriétaire</th>
             <th v-if="$slots.actions" class="actions-column">Actions</th>
           </tr>
         </thead>
@@ -36,6 +37,19 @@
               </slot>
             </td>
 
+            <td v-if="list.meta.can_assign" class="owner-cell">
+              <v-select
+                :model-value="item.owner_id"
+                :items="list.options.commercials"
+                label="Propriétaire"
+                placeholder="À attribuer"
+                variant="outlined"
+                density="compact"
+                hide-details
+                :disabled="!item.can_assign || assigningId === item.id"
+                @update:model-value="assignOwner(item, $event)"
+              />
+            </td>
             <td v-if="$slots.actions" class="actions-cell">
               <slot name="actions" :item="item" />
             </td>
@@ -48,6 +62,8 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import api from '@/api/api'
 import { useListing } from '@/composables/useListing'
 import ListControls from '@/components/common/ListControls.vue'
 import ListPagination from '@/components/common/ListPagination.vue'
@@ -64,6 +80,19 @@ const list = useListing(() => props.resource, {
   prefix: () => props.queryPrefix,
 })
 defineExpose({ reload: list.reload })
+const assigningId = ref(null)
+async function assignOwner(item, ownerId) {
+  if (ownerId === item.owner_id) return
+  assigningId.value = item.id
+  try {
+    await api.patch(`/ownership/${props.resource}/${item.id}`, { owner_id: ownerId })
+    list.reload()
+  } catch (error) {
+    list.error = error.response?.data?.detail ?? 'Impossible de réaffecter le dossier.'
+  } finally {
+    assigningId.value = null
+  }
+}
 
 function ariaSort(key) {
   if (list.params.sort_by !== key) return 'none'
@@ -77,6 +106,9 @@ function formatValue(item, column) {
 </script>
 
 <style scoped>
+.owner-cell {
+  min-width: 240px;
+}
 .card {
   background: white;
   border-radius: 12px;

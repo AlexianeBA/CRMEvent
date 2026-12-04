@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Column, Integer, String, ForeignKey
 from sqlalchemy.orm import relationship
 from crmevent.db.base import Base
 
@@ -17,6 +17,7 @@ class Company(Base):
     vat_number = Column(String, nullable=True)
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     contacts = relationship("Contact", back_populates="company")
     opportunities = relationship("Opportunity", back_populates="company")

@@ -1,3 +1,4 @@
+from crmevent.core.ownership import bind_user
 import asyncio
 import logging
 import os
@@ -16,6 +17,7 @@ def synchronize_all_users():
     for user_id in user_ids:
         with SessionLocal() as db:
             try:
+                bind_user(db, db.query(Users).filter(Users.id == user_id).one())
                 synchronize_notifications(db, user_id)
             except Exception:
                 db.rollback()

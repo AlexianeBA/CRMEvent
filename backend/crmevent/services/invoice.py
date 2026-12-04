@@ -6,6 +6,8 @@ from crmevent.models.quote import Quote
 from crmevent.schemas.invoice import InvoiceUpdate, InvoiceStatus, InvoicePaymentCreate
 from crmevent.models.users import Users
 from crmevent.models.notification import Notification
+from crmevent.core.ownership import get_visible
+from crmevent.core.ownership import scoped_query
 from sqlalchemy import asc, desc
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -39,16 +41,11 @@ def generate_invoice_number(db: Session):
     return next_document_number(db, "invoice")
 
 def create_invoice_from_quote(db: Session, quote_id: int):
-    existing_invoice = (
-        db.query(Invoice)
-        .filter(Invoice.quote_id == quote_id)
-        .first()
-    )
+    existing = db.query(Invoice.id).filter(Invoice.quote_id == quote_id).first()
+    if existing is not None:
+        return get_visible(db, Invoice, existing.id)
 
-    if existing_invoice:
-        return existing_invoice
-
-    quote = db.query(Quote).filter(Quote.id == quote_id).first()
+    quote = scoped_query(db, Quote).filter(Quote.id == quote_id).first()
 
     if not quote:
         raise HTTPException(status_code=404, detail="Quote not found")
@@ -87,7 +84,7 @@ def create_invoice_from_quote(db: Session, quote_id: int):
     return invoice
 
 def get_invoice(db: Session, invoice_id: int):
-    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    invoice = scoped_query(db, Invoice).filter(Invoice.id == invoice_id).first()
     if invoice:
         refresh_invoice_status(db, invoice)
     return invoice
@@ -133,7 +130,7 @@ def get_invoices(
     skip: int = 0,
     limit: int = 100,
 ):
-    query = db.query(Invoice)
+    query = scoped_query(db, Invoice)
 
     invoices_to_refresh = query.filter(Invoice.status.in_(("sent", "overdue", "paid"))).all()
     changed = False
@@ -203,7 +200,7 @@ def update_invoice(db: Session, invoice: Invoice, data: InvoiceUpdate):
     return invoice
 
 def update_invoice_status(db: Session, invoice_id: int, status: InvoiceStatus):
-    invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
+    invoice = scoped_query(db, Invoice).filter(Invoice.id == invoice_id).first()
     if not invoice:
         raise HTTPException(status_code=404, detail=f"Invoice {invoice_id} not found")
 
@@ -259,7 +256,7 @@ def add_payment(db: Session, invoice: Invoice, data: InvoicePaymentCreate):
 def delete_payment(db: Session, invoice: Invoice, payment_id: int):
     if invoice.status == "locked":
         raise HTTPException(status_code=400, detail="Une facture verrouillée ne peut plus être modifiée")
-    payment = db.query(InvoicePayment).filter(
+    payment = scoped_query(db, InvoicePayment).filter(
         InvoicePayment.id == payment_id,
         InvoicePayment.invoice_id == invoice.id,
     ).first()

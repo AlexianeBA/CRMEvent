@@ -1,3 +1,4 @@
+from crmevent.core.ownership import assignment_options, scoped_query
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -17,8 +18,8 @@ router = APIRouter(prefix="/lists", tags=["lists"])
 @router.get("/options")
 def options(db: Session = Depends(get_db), user=Depends(get_current_user)):
     return {
-        "companies": [{"value": row.id, "title": row.name} for row in db.query(Company.id, Company.name).order_by(Company.name, Company.id)],
-        "commercials": [{"value": row.id, "title": row.email} for row in db.query(Users.id, Users.email).order_by(Users.email, Users.id)],
+        "companies": [{"value": row.id, "title": row.name} for row in scoped_query(db, Company).with_entities(Company.id, Company.name).order_by(Company.name, Company.id)],
+        "commercials": [{"value": row.id, "title": row.email} for row in assignment_options(db)],
     }
 
 

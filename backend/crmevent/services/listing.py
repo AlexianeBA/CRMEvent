@@ -1,3 +1,4 @@
+from crmevent.core.ownership import OWNER_FIELDS, can_write, visibility_rule
 """Shared list queries. Legacy endpoints remain available for form selectors."""
 import csv
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ from crmevent.schemas.opportunity import OpportunityRead
 from crmevent.schemas.quote import QuoteRead
 from crmevent.schemas.task import TaskRead
 from crmevent.schemas.users import UsersRead
+from crmevent.core.ownership import scoped_query
 
 
 STATUS_LABELS = {
@@ -95,13 +97,13 @@ def specs():
         "companies": ListSpec(Company, CompanyRead,
             {"id": "ID", "name": "Nom", "address": "Adresse", "city": "Ville", "created_at": "Création"},
             (Company.name, Company.address, Company.city), period=Company.created_at,
-            filters={"company_id": Company.id}, status_values=opportunity_statuses,
+            filters={"company_id": Company.id, "commercial_id": Company.owner_id}, status_values=opportunity_statuses,
             status_label="Statut de l’opportunité liée", loads=(Company.contacts,)),
         "contacts": ListSpec(Contact, ContactRead,
             {"id": "ID", "last_name": "Nom", "first_name": "Prénom", "phone_number": "Téléphone", "email": "Email"},
             (Contact.last_name, Contact.first_name, Contact.email, Contact.phone_number),
             period=history_date(Contact, "contact"), period_label="Création (historique disponible)",
-            filters={"company_id": Contact.company_id}, status_values=opportunity_statuses,
+            filters={"company_id": Contact.company_id, "commercial_id": Contact.owner_id}, status_values=opportunity_statuses,
             status_label="Statut de l’opportunité liée", loads=(Contact.company,)),
         "opportunities": ListSpec(Opportunity, OpportunityRead,
             {"id": "ID", "title": "Titre", "amount": "Montant", "status": "Statut", "created_at": "Création"},
@@ -174,6 +176,7 @@ def metadata(resource, user):
         "commercial": "commercial_id" in spec.filters or resource in {"companies", "contacts"},
         "period_label": spec.period_label if spec.period is not None else None,
         "sortable": list(spec.sortable),
+        "can_assign": user.role in {"admin", "manager"} and spec.model in OWNER_FIELDS,
         "sort_options": [{"value": key, "title": spec.columns.get(key, {"company": "Entreprise", "assigned_user": "Assigné à", "total_incl_tax": "Montant TTC", "balance_remaining": "Solde"}.get(key, key))} for key in spec.sortable],
     }
 
@@ -181,7 +184,7 @@ def metadata(resource, user):
 def build_query(db, resource, params, user):
     spec = get_spec(resource, user)
     model = spec.model
-    query = db.query(model)
+    query = scoped_query(db, model, user)
     if resource == "activities":
         query = query.join(Opportunity, Activity.opportunity_id == Opportunity.id)
     elif resource == "tasks":
@@ -205,15 +208,13 @@ def build_query(db, resource, params, user):
             if params.status not in spec.status_values:
                 raise HTTPException(422, "Statut invalide")
             conditions.append(Opportunity.status == params.status)
-        if params.commercial_id is not None:
-            conditions.append(Opportunity.commercial_id == params.commercial_id)
         if conditions:
             # EXISTS avoids duplicates and matches both filters on the same opportunity.
-            query = query.filter(model.opportunities.any(and_(*conditions)))
+            query = query.filter(model.opportunities.any(and_(visibility_rule(Opportunity, user), *conditions)))
 
     for key in ("status", "company_id", "commercial_id"):
         value = getattr(params, key)
-        if value is None or (resource in {"companies", "contacts"} and key != "company_id"):
+        if value is None or (resource in {"companies", "contacts"} and key == "status"):
             continue
         column = spec.filters.get(key)
         if column is None:
@@ -258,8 +259,16 @@ def list_page(db, resource, params, user):
     items = query.options(*(selectinload(relation) for relation in spec.loads)).offset(
         (params.page - 1) * params.page_size
     ).limit(params.page_size).all()
+    serialized = []
+    for item in items:
+        row = spec.schema.model_validate(item).model_dump(mode="json")
+        row["can_edit"] = can_write(db, item, user)
+        row["can_assign"] = user.role in {"admin", "manager"} and row["can_edit"] and spec.model in OWNER_FIELDS
+        if spec.model in OWNER_FIELDS:
+            row["owner_id"] = getattr(item, OWNER_FIELDS[spec.model])
+        serialized.append(row)
     return {
-        "items": [spec.schema.model_validate(item).model_dump(mode="json") for item in items],
+        "items": serialized,
         "total": total, "page": params.page, "page_size": params.page_size,
         "pages": ceil(total / params.page_size),
     }

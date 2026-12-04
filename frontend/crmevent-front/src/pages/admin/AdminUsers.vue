@@ -54,6 +54,23 @@
           @update:model-value="updateActive(user, $event)"
         />
       </template>
+      <template #cell-manager_id="{ item: user }">
+        <v-select
+          v-if="user.role === 'commercial'"
+          :model-value="user.manager_id"
+          :items="managers"
+          item-title="email"
+          item-value="id"
+          label="Responsable"
+          clearable
+          variant="outlined"
+          density="compact"
+          hide-details
+          :disabled="savingId === user.id"
+          @update:model-value="saveUser(user, { manager_id: $event }, 'Équipe mise à jour')"
+        />
+        <span v-else>—</span>
+      </template>
       <template #actions="{ item: user }">
         <v-btn variant="text" prepend-icon="mdi-lock-reset" @click="openPasswordDialog(user)"
           >Mot de passe</v-btn
@@ -78,6 +95,16 @@
             item-title="label"
             item-value="value"
             label="Rôle"
+            variant="outlined"
+          />
+          <v-select
+            v-if="newUser.role === 'commercial'"
+            v-model="newUser.manager_id"
+            :items="managers"
+            item-title="email"
+            item-value="id"
+            label="Responsable"
+            clearable
             variant="outlined"
           />
         </v-card-text>
@@ -112,7 +139,7 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import DataTable from '@/components/common/DataTable.vue'
 import DashboardLayout from '@/layouts/DashboardLayout.vue'
 import adminService from '@/services/adminService'
@@ -122,6 +149,7 @@ const columns = [
   { key: 'email', label: 'Email' },
   { key: 'role', label: 'Rôle' },
   { key: 'is_active', label: 'Compte actif' },
+  { key: 'manager_id', label: 'Responsable' },
 ]
 const savingId = ref(null)
 const dialogSaving = ref(false)
@@ -131,7 +159,19 @@ const createDialog = ref(false)
 const passwordDialog = ref(false)
 const selectedUser = ref(null)
 const newPassword = ref('')
-const newUser = reactive({ email: '', password: '', role: 'commercial' })
+const newUser = reactive({ email: '', password: '', role: 'commercial', manager_id: null })
+const userOptions = ref([])
+const managers = computed(() =>
+  userOptions.value.filter((user) => user.role === 'manager' && user.is_active),
+)
+async function loadOptions() {
+  try {
+    userOptions.value = await adminService.getUsers()
+  } catch {
+    error.value = 'Impossible de charger les responsables'
+  }
+}
+onMounted(loadOptions)
 const roles = [
   { label: 'Administrateur', value: 'admin' },
   { label: 'Manager', value: 'manager' },
@@ -147,6 +187,7 @@ async function saveUser(user, changes, message) {
   try {
     const updated = await adminService.updateUser(user.id, changes)
     Object.assign(user, updated)
+    await loadOptions()
     loadUsers()
     success.value = message
   } catch (err) {
@@ -173,8 +214,13 @@ async function createUser() {
   }
   dialogSaving.value = true
   try {
-    await adminService.createUser({ ...newUser, email: newUser.email.trim() })
-    Object.assign(newUser, { email: '', password: '', role: 'commercial' })
+    await adminService.createUser({
+      ...newUser,
+      email: newUser.email.trim(),
+      manager_id: newUser.role === 'commercial' ? newUser.manager_id : null,
+    })
+    await loadOptions()
+    Object.assign(newUser, { email: '', password: '', role: 'commercial', manager_id: null })
     createDialog.value = false
     success.value = 'Utilisateur créé'
     await loadUsers()
